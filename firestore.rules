@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwnerEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'ddhyey379@gmail.com';
+    }
+
+    function isValidHttpUrl(val, maxLen) {
+      return val is string
+        && val.size() >= 8
+        && val.size() <= maxLen
+        && val.matches('^https?://.+');
+    }
+
+    function isValidVideoPost(data) {
+      return data.keys().hasAll(['title', 'videoUrl', 'authorUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'videoUrl', 'description', 'thumbnailUrl', 'authorUid', 'createdAt', 'updatedAt'])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && isValidHttpUrl(data.videoUrl, 1000)
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && (!('thumbnailUrl' in data) || isValidHttpUrl(data.thumbnailUrl, 1000))
+        && data.authorUid is string
+        && data.authorUid.size() >= 1
+        && data.authorUid.size() <= 128
+        && data.authorUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /posts/{postId} {
+      // Public read access for everyone
+      allow get: if isValidId(postId);
+      allow list: if true;
+
+      // Owner-only write access strictly locked to verified ddhyey379@gmail.com
+      allow create: if isOwnerEmail()
+        && isValidId(postId)
+        && isValidVideoPost(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwnerEmail()
+        && isValidId(postId)
+        && isValidVideoPost(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'videoUrl',
+          'description',
+          'thumbnailUrl',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOwnerEmail()
+        && isValidId(postId);
+    }
+  }
+}

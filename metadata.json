@@ -1,0 +1,6 @@
+{
+  "name": "MENACE SCRIPT",
+  "description": "A minimal personal creator hub for sharing script video links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
